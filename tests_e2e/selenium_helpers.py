@@ -14,7 +14,7 @@ def _mask_visible_data(driver) -> None:
         document.querySelectorAll('#insured-list td, #user-email').forEach(element => {
           window.__e2eOriginals.push([element, 'textContent', element.textContent]);
           element.textContent = '[MASCARADO]';
-        }"""
+        });"""
     )
 
 
