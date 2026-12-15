@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.api.dependencias import ParametrosComuns
 from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
@@ -14,7 +15,11 @@ from app.schemas.auth import (
 )
 from app.services.auth_service import login, register_user, rotate_refresh_token
 
-router = APIRouter(prefix="/auth", tags=["autenticação"])
+router = APIRouter(
+    prefix="/auth",
+    tags=["autenticação"],
+    dependencies=[Depends(ParametrosComuns)],
+)
 DbSession = Annotated[Session, Depends(get_db)]
 
 

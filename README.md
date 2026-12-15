@@ -11,7 +11,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-O container aplica `alembic upgrade head` antes de iniciar a API. O microfrontend HTML/CSS/JavaScript abre em http://localhost:3000; Nginx encaminha as chamadas `/api/` para a API. Documentação interativa: http://localhost:8000/docs. A API fica saudável em `/health`.
+O container aplica `alembic upgrade head` antes de iniciar a API. Documentação interativa: http://localhost:8000/docs. A API fica saudável em `/health`.
 
 `ENCRYPTION_KEY` deve decodificar para exatamente 32 bytes. A migração protege CPFs já armazenados, portanto configure a chave antes da primeira inicialização e mantenha-a segura; perder ou trocar essa chave sem recriptografar os dados impede a leitura dos valores protegidos.
 
@@ -52,8 +52,6 @@ Todos os caminhos, exceto `/health`, usam o prefixo `/api/v1`.
 - `GET /segurados/{id}`: consulta um segurado por ID, usando cache Redis (requer autenticação).
 - `GET /recenseados`: alias paginado da listagem, com filtro opcional `status=pendente|ativo`.
 - `PATCH /recenseados/{id}/status`: define o status como `pendente` ou `ativo` (requer autenticação).
-
-O microfrontend em `frontend/` oferece cadastro/login de operador, criação de segurado, busca por nome/CPF e status, além de paginação. Access e refresh tokens ficam em `sessionStorage` (limitados à aba/sessão do navegador); refresh tokens são rotacionados quando necessário.
 
 ### Exemplos
 
@@ -110,7 +108,7 @@ O limite padrão é 10 e o máximo é 100; a ordenação é por `created_at` e `
 - CPF é normalizado para dígitos e validado pelos dígitos verificadores na API. O PostgreSQL armazena nome, CPF, telefone, endereço e matrícula cifrados com AES-256-GCM; hashes HMAC-SHA256 sustentam busca exata por nome e unicidade de CPF/matrícula. A busca parcial por nome deixa de estar disponível. Data de nascimento e idade continuam em claro.
 - `status_validacao` continua representando a validação do cadastro. O novo campo `status` representa a situação do recenseado (`pendente` ou `ativo`) e é alterado por `PATCH /recenseados/{id}/status`. Repetir o status atual é válido e também invalida o cache.
 - Segurados começam como `pendente`; a API aceita idade ou data de nascimento (e rejeita datas futuras). Endereço é opcional e estruturado.
-- A migração `0002` adiciona idade/endereço e marcação de demonstração. Os itens importados pelo comando de seed aparecem no frontend com o rótulo `DEMO`.
+- A migração `0002` adiciona idade/endereço e marcação de demonstração. Os itens importados pelo comando de seed são identificados como demonstrativos.
 - Senhas novas usam Argon2id; logins de hashes bcrypt existentes continuam funcionando e atualizam o hash para Argon2id.
 - `User.id` agora é UUID; a migração preserva usuários e refresh tokens armazenados e atualiza suas referências. Sessões JWT anteriores são invalidadas, então os operadores precisam entrar novamente.
 - O refresh token em claro só é devolvido ao cliente; o banco guarda seu SHA-256, expiração e revogação. Use HTTPS e segredos aleatórios por ambiente.

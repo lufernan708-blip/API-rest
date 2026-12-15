@@ -1,10 +1,17 @@
+import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from redis import Redis
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_cache, get_current_user, get_db
+from app.api.dependencias import (
+    ParametrosBusca,
+    ParametrosCamposDep,
+    ParametrosComuns,
+    ParametrosPaginacaoDep,
+)
 from app.schemas.pagination import Page
 from app.schemas.segurado import (
     SeguradoCreate,
@@ -20,8 +27,16 @@ from app.services.segurado_service import (
     update_recenseado_status,
 )
 
-router = APIRouter(prefix="/segurados", tags=["segurados"])
-recenseados_router = APIRouter(prefix="/recenseados", tags=["recenseados"])
+router = APIRouter(
+    prefix="/segurados",
+    tags=["segurados"],
+    dependencies=[Depends(ParametrosComuns)],
+)
+recenseados_router = APIRouter(
+    prefix="/recenseados",
+    tags=["recenseados"],
+    dependencies=[Depends(ParametrosComuns)],
+)
 DbSession = Annotated[Session, Depends(get_db)]
 RedisClient = Annotated[Redis, Depends(get_cache)]
 
@@ -40,13 +55,17 @@ def cadastrar_segurado(
     return create_segurado(db, cache, payload)
 
 
-@router.get("", response_model=Page[SeguradoRead])
+@router.get(
+    "",
+    response_model=Page[SeguradoRead],
+    dependencies=[Depends(ParametrosBusca)],
+)
 def consultar_segurados(
     current_user: CurrentUser,
     db: DbSession,
     cache: RedisClient,
-    page: Annotated[int, Query(ge=1)] = 1,
-    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    paginacao: ParametrosPaginacaoDep,
+    request: Request,
     nome: Annotated[
         str | None,
         Query(
@@ -59,12 +78,20 @@ def consultar_segurados(
     status_validacao: StatusValidacao | None = None,
     status: StatusRecenseado | None = None,
 ) -> Page[SeguradoRead]:
+    busca = getattr(request.state, "busca", None)
+    if busca and nome is None and cpf is None:
+        digits = re.sub(r"\D", "", busca)
+        if re.fullmatch(r"[\d.\-\s]+", busca) and len(digits) == 11:
+            cpf = digits
+        else:
+            nome = busca
+
     return list_segurados(
         db,
         cache,
         str(current_user.id),
-        page,
-        limit,
+        paginacao.pagina,
+        paginacao.limite,
         nome,
         cpf,
         status_validacao.value if status_validacao else None,
@@ -81,6 +108,7 @@ def consultar_segurado(
     segurado_id: int,
     db: DbSession,
     cache: RedisClient,
+    campos: ParametrosCamposDep,
 ) -> SeguradoRead:
     return get_segurado(db, cache, segurado_id)
 

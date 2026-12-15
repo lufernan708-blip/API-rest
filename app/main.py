@@ -1,20 +1,27 @@
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 import logging
+from time import monotonic
 from typing import AsyncGenerator
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from redis import Redis
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1.router import api_router
+from app.api.dependencias import ParametrosComuns, ParametrosComunsDep
 from app.core.config import settings
+from app.db.session import engine
 
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    app.state.started_at = monotonic()
     app.state.cache = Redis.from_url(
         settings.redis_url,
         decode_responses=True,
@@ -33,6 +40,14 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+class HealthResponse(BaseModel):
+    status: str
+    versao_api: str | None = None
+    uptime_segundos: float | None = None
+    data_hora_servidor: datetime | None = None
+    status_banco: str | None = None
 
 
 @app.exception_handler(SQLAlchemyError)
@@ -54,6 +69,49 @@ async def database_error_handler(
 app.include_router(api_router, prefix="/api/v1")
 
 
-@app.get("/health", tags=["saúde"])
+@app.get(
+    "/health",
+    tags=["saúde"],
+    dependencies=[Depends(ParametrosComuns)],
+)
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get(
+    "/saude",
+    tags=["saúde"],
+    response_model=HealthResponse,
+    response_model_exclude_none=True,
+)
+def saude(
+    comuns: ParametrosComunsDep,
+    verificar_banco: bool = Query(
+        False,
+        description="Testa a conexão com o banco de dados.",
+        openapi_examples={
+            "desativado": {"summary": "Padrão", "value": False},
+            "ativado": {"summary": "Verificar banco", "value": True},
+        },
+    ),
+) -> HealthResponse:
+    resposta = HealthResponse(status="ok")
+
+    if verificar_banco:
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1")).scalar_one()
+        except SQLAlchemyError as exc:
+            logger.exception("Database health check failed")
+            raise HTTPException(
+                status_code=503,
+                detail="Banco de dados indisponível",
+            ) from exc
+        resposta.status_banco = "ok"
+
+    if comuns.detalhado:
+        resposta.versao_api = app.version
+        resposta.uptime_segundos = max(0.0, monotonic() - app.state.started_at)
+        resposta.data_hora_servidor = datetime.now(UTC)
+
+    return resposta

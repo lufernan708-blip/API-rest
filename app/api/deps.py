@@ -4,7 +4,6 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError
 from redis import Redis
 from sqlalchemy.orm import Session
 
@@ -27,34 +26,37 @@ def get_cache(request: Request) -> Redis:
     return request.app.state.cache
 
 
+def unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Credenciais inválidas ou expiradas",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 def get_current_user(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
     ],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
-    unauthorized = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Credenciais inválidas ou expiradas",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
     if credentials is None:
-        raise unauthorized
+        raise unauthorized()
 
     try:
         payload = decode_token(credentials.credentials)
         if payload.get("type") != "access":
-            raise unauthorized
+            raise unauthorized()
         subject = payload.get("sub")
         if not isinstance(subject, str):
             raise ValueError("Sujeito do token inválido")
         user_id = UUID(subject)
-    except (JWTError, KeyError, TypeError, ValueError):
-        raise unauthorized from None
+    except (KeyError, TypeError, ValueError):
+        raise unauthorized() from None
 
     user = db.get(User, user_id)
     if user is None or not user.is_active:
-        raise unauthorized
+        raise unauthorized()
     return user
 
 
