@@ -1,0 +1,11 @@
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+SQLAlchemy>=2.0,<3.0
+psycopg[binary]>=3.2,<4.0
+alembic>=1.13,<2.0
+pydantic-settings>=2.5,<3.0
+email-validator>=2.2,<3.0
+passlib[argon2,bcrypt]>=1.7.4,<2.0
+cryptography>=42,<47
+python-jose[cryptography]>=3.3,<4.0
+redis>=5.0,<7.0

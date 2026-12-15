@@ -1,0 +1,64 @@
+services:
+  postgres_e2e:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: api_test
+      POSTGRES_USER: bootstrap
+      POSTGRES_PASSWORD: local-test-bootstrap
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./tests/db/init-test-db.sql:/docker-entrypoint-initdb.d/10-test-user.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bootstrap -d api_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis_e2e:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-${SECRET_KEY:?Defina JWT_SECRET no arquivo .env}}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Defina ENCRYPTION_KEY no arquivo .env}
+      DATABASE_URL: postgresql+psycopg://api_test_user:api_test_password@postgres_e2e:5432/api_test
+      REDIS_URL: redis://redis_e2e:6379/0
+      REDIS_CACHE_TTL_SECONDS: 10
+    ports:
+      - "127.0.0.1:58000:8000"
+    depends_on:
+      postgres_e2e:
+        condition: service_healthy
+      redis_e2e:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:53000:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20

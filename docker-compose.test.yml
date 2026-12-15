@@ -1,0 +1,29 @@
+services:
+  postgres_test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: api_test
+      POSTGRES_USER: bootstrap
+      POSTGRES_PASSWORD: local-test-bootstrap
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./tests/db/init-test-db.sql:/docker-entrypoint-initdb.d/10-test-user.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bootstrap -d api_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis_test:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:56379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
