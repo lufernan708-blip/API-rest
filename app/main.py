@@ -4,7 +4,7 @@ import logging
 from time import monotonic
 from typing import AsyncGenerator
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from redis import Redis
@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1.router import api_router
-from app.api.dependencias import ParametrosComuns, ParametrosComunsDep
+from app.api.dependencias import ParametrosComunsDep, ParametrosSaudeDep
 from app.core.config import settings
 from app.db.session import engine
 
@@ -69,34 +69,8 @@ async def database_error_handler(
 app.include_router(api_router, prefix="/api/v1")
 
 
-@app.get(
-    "/health",
-    tags=["saúde"],
-    dependencies=[Depends(ParametrosComuns)],
-)
-def health() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-@app.get(
-    "/saude",
-    tags=["saúde"],
-    response_model=HealthResponse,
-    response_model_exclude_none=True,
-)
-def saude(
-    comuns: ParametrosComunsDep,
-    verificar_banco: bool = Query(
-        False,
-        description="Testa a conexão com o banco de dados.",
-        openapi_examples={
-            "desativado": {"summary": "Padrão", "value": False},
-            "ativado": {"summary": "Verificar banco", "value": True},
-        },
-    ),
-) -> HealthResponse:
+def _health_response(detalhado: bool, verificar_banco: bool) -> HealthResponse:
     resposta = HealthResponse(status="ok")
-
     if verificar_banco:
         try:
             with engine.connect() as connection:
@@ -109,9 +83,34 @@ def saude(
             ) from exc
         resposta.status_banco = "ok"
 
-    if comuns.detalhado:
+    if detalhado:
         resposta.versao_api = app.version
         resposta.uptime_segundos = max(0.0, monotonic() - app.state.started_at)
         resposta.data_hora_servidor = datetime.now(UTC)
-
     return resposta
+
+
+@app.get(
+    "/health",
+    tags=["saúde"],
+    response_model=HealthResponse,
+    response_model_exclude_none=True,
+)
+def health(
+    comuns: ParametrosComunsDep,
+    saude: ParametrosSaudeDep,
+) -> HealthResponse:
+    return _health_response(comuns.detalhado, saude.verificar_banco)
+
+
+@app.get(
+    "/saude",
+    tags=["saúde"],
+    response_model=HealthResponse,
+    response_model_exclude_none=True,
+)
+def saude(
+    comuns: ParametrosComunsDep,
+    verificacao: ParametrosSaudeDep,
+) -> HealthResponse:
+    return _health_response(comuns.detalhado, verificacao.verificar_banco)

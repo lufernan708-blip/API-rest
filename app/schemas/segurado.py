@@ -23,15 +23,41 @@ class StatusRecenseado(StrEnum):
 
 
 class StatusRecenseadoUpdate(BaseModel):
-    status: StatusRecenseado
+    status: StatusRecenseado = Field(
+        description="Novo status do recenseado.",
+        examples=["pendente"],
+    )
 
 
 class EnderecoCreate(BaseModel):
-    logradouro: str = Field(min_length=1, max_length=200)
-    bairro: str = Field(min_length=1, max_length=100)
-    cidade: str = Field(min_length=1, max_length=100)
-    uf: str = Field(pattern=r"^[A-Za-z]{2}$")
-    cep: str = Field(pattern=r"^\d{5}-?\d{3}$")
+    logradouro: str = Field(
+        min_length=1,
+        max_length=200,
+        description="Logradouro do endereço.",
+        examples=["Rua das Flores, 142"],
+    )
+    bairro: str = Field(
+        min_length=1,
+        max_length=100,
+        description="Bairro do endereço.",
+        examples=["Centro"],
+    )
+    cidade: str = Field(
+        min_length=1,
+        max_length=100,
+        description="Cidade do endereço.",
+        examples=["Recife"],
+    )
+    uf: str = Field(
+        pattern=r"^[A-Za-z]{2}$",
+        description="Sigla do estado com duas letras.",
+        examples=["PE"],
+    )
+    cep: str = Field(
+        pattern=r"^\d{5}-?\d{3}$",
+        description="CEP com oito dígitos.",
+        examples=["50010-000"],
+    )
 
     @field_validator("uf")
     @classmethod
@@ -66,13 +92,55 @@ def _cpf_valido(cpf: str) -> bool:
 
 
 class SeguradoCreate(BaseModel):
-    nome: str = Field(min_length=2, max_length=160)
-    cpf: str
-    telefone: str | None = Field(default=None, min_length=7, max_length=32)
-    matricula: str | None = Field(default=None, min_length=1, max_length=40)
-    data_nascimento: date | None = None
-    idade: int | None = Field(default=None, ge=0, le=130)
-    endereco: EnderecoCreate | None = None
+    nome: str = Field(
+        min_length=2,
+        max_length=160,
+        description="Nome completo do segurado.",
+        examples=["Maria da Silva"],
+    )
+    cpf: str = Field(
+        description="CPF com 11 dígitos; pode ser enviado formatado.",
+        examples=["529.982.247-25"],
+    )
+    telefone: str | None = Field(
+        default=None,
+        min_length=7,
+        max_length=32,
+        description="Telefone opcional do segurado.",
+        examples=["+55 11 90000-0000"],
+    )
+    matricula: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=40,
+        description="Matrícula opcional.",
+        examples=["MAT-123"],
+    )
+    data_nascimento: date | None = Field(
+        default=None,
+        description="Data de nascimento; informe idade ou data_nascimento.",
+        examples=["1990-04-15"],
+    )
+    idade: int | None = Field(
+        default=None,
+        ge=0,
+        le=130,
+        description="Idade; informe idade ou data_nascimento.",
+        examples=[36],
+    )
+    endereco: EnderecoCreate | None = Field(
+        default=None,
+        description="Endereço opcional.",
+        examples=[
+            {
+                "logradouro": "Rua das Flores, 142",
+                "bairro": "Centro",
+                "cidade": "Recife",
+                "uf": "PE",
+                "cep": "50010-000",
+            }
+        ],
+    )
 
     @field_validator("nome", mode="before")
     @classmethod

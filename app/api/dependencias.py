@@ -109,6 +109,22 @@ class ParametrosCampos:
         self.campos = campos
 
 
+class ParametrosSaude:
+    def __init__(
+        self,
+        verificar_banco: bool = Query(
+            False,
+            description="Testa a conexão com o banco de dados.",
+            openapi_examples={
+                "desativado": {"summary": "Padrão", "value": False},
+                "ativado": {"summary": "Verificar banco", "value": True},
+            },
+        ),
+    ) -> None:
+        self.verificar_banco = verificar_banco
+
+
 ParametrosComunsDep = Annotated[ParametrosComuns, Depends()]
 ParametrosPaginacaoDep = Annotated[ParametrosPaginacao, Depends()]
 ParametrosCamposDep = Annotated[ParametrosCampos, Depends()]
+ParametrosSaudeDep = Annotated[ParametrosSaude, Depends()]

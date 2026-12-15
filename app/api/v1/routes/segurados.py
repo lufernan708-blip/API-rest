@@ -1,7 +1,7 @@
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Path, Query, Request, status
 from redis import Redis
 from sqlalchemy.orm import Session
 
@@ -105,7 +105,15 @@ def consultar_segurados(
     dependencies=[Depends(get_current_user)],
 )
 def consultar_segurado(
-    segurado_id: int,
+    segurado_id: Annotated[
+        int,
+        Path(
+            description="Identificador numérico do segurado.",
+            openapi_examples={
+                "exemplo": {"summary": "ID de exemplo", "value": 1}
+            },
+        ),
+    ],
     db: DbSession,
     cache: RedisClient,
     campos: ParametrosCamposDep,
@@ -118,6 +126,7 @@ recenseados_router.add_api_route(
     consultar_segurados,
     methods=["GET"],
     response_model=Page[SeguradoRead],
+    dependencies=[Depends(ParametrosBusca)],
     operation_id="consultar_recenseados",
     summary="Listar recenseados",
     description="Lista recenseados com paginação e filtro opcional de status.",
@@ -137,7 +146,15 @@ recenseados_router.add_api_route(
     dependencies=[Depends(get_current_user)],
 )
 def alterar_status_recenseado(
-    id: int,
+    id: Annotated[
+        int,
+        Path(
+            description="Identificador numérico do recenseado.",
+            openapi_examples={
+                "exemplo": {"summary": "ID de exemplo", "value": 1}
+            },
+        ),
+    ],
     payload: StatusRecenseadoUpdate,
     db: DbSession,
     cache: RedisClient,
