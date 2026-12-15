@@ -15,7 +15,9 @@ def _wait(driver):
 
 
 def _fill(form, name: str, value: str) -> None:
-    form.find_element(By.NAME, name).send_keys(value)
+    field = form.find_element(By.NAME, name)
+    field.clear()
+    field.send_keys(value)
 
 
 def _has_request(evidence, method: str, path: str, status: int) -> bool:
@@ -46,9 +48,15 @@ def test_selenium_register_login_create_and_filter(
     take_masked_screenshot(driver, evidence, "cadastro")
 
     evidence.step("Create a record and filter it by exact name.")
+    wait.until(conditions.element_to_be_clickable((By.ID, "login-tab"))).click()
     login_form = driver.find_element(By.ID, "login-panel")
     _fill(login_form, "email", test_email)
     _fill(login_form, "password", test_password)
+    wait.until(
+        lambda page: login_form.find_element(
+            By.CSS_SELECTOR, "button[type='submit']"
+        ).is_enabled()
+    )
     login_form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
     wait.until(conditions.visibility_of_element_located((By.ID, "dashboard-view")))
     take_masked_screenshot(driver, evidence, "login")

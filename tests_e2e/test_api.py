@@ -113,7 +113,7 @@ def test_registration_login_refresh_and_auth_errors(api, test_email, test_passwo
 
 def test_recenseado_crud_listing_status_cache_and_validation(api, operator, evidence):
     evidence.step("Create a fictitious record and verify list, detail, status and validation.")
-    token = operator["tokens"]["access_token"]
+    token = operator.tokens["access_token"]
     record = make_record()
     created, item = api.call("POST", "/api/v1/segurados", record, token)
     _assert_status(created, 201, "Insured record creation did not return 201.")

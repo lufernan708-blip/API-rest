@@ -14,7 +14,9 @@ python -m pip install -r requirements-test.txt
 python -m playwright install --with-deps chromium
 ```
 
-`E2E_TEST_EMAIL` e `E2E_TEST_PASSWORD` devem ser credenciais fictícias de teste.
+`E2E_DATABASE_URL` e `E2E_REDIS_URL` devem manter os endereços isolados de teste
+do `.env.example`; a suíte rejeita URLs fora dessas portas. `E2E_TEST_EMAIL` e
+`E2E_TEST_PASSWORD` devem ser credenciais fictícias de teste.
 Os testes acrescentam um sufixo único ao e-mail. Não use credenciais reais.
 `E2E_BASE_URL` e `API_BASE_URL` podem ser alteradas no `.env`; os padrões da
 stack isolada são `http://127.0.0.1:53000` e `http://127.0.0.1:58000`.

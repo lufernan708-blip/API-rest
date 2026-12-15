@@ -8,8 +8,18 @@ from uuid import uuid4
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError
+from redis import Redis
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 
-from tests_e2e.evidence import Evidence, REPORTS, make_record
+from tests_e2e.evidence import (
+    API_ENDPOINTS,
+    Evidence,
+    MaskedValue,
+    REPORTS,
+    make_record,
+    redact_text,
+)
 
 
 def _load_dotenv() -> None:
@@ -28,17 +38,7 @@ E2E_BASE_URL = os.getenv("E2E_BASE_URL", "http://127.0.0.1:53000").rstrip("/")
 for _name, _url in (("API_BASE_URL", API_BASE_URL), ("E2E_BASE_URL", E2E_BASE_URL)):
     if urlsplit(_url).scheme not in {"http", "https"} or not urlsplit(_url).netloc:
         raise pytest.UsageError(f"{_name} deve ser uma URL HTTP(S) válida.")
-API_ENDPOINTS = [
-    "GET /health",
-    "POST /api/v1/auth/register",
-    "POST /api/v1/auth/login",
-    "POST /api/v1/auth/refresh",
-    "POST /api/v1/segurados",
-    "GET /api/v1/segurados",
-    "GET /api/v1/segurados/{segurado_id}",
-    "GET /api/v1/recenseados",
-    "PATCH /api/v1/recenseados/{id}/status",
-]
+RUN_EVIDENCE: list[Evidence] = []
 
 
 class ApiClient:
@@ -74,6 +74,16 @@ class ApiClient:
         return response, payload
 
 
+class Operator:
+    def __init__(self, email: str, password: str, tokens: dict):
+        self.email = email
+        self.password = password
+        self.tokens = tokens
+
+    def __repr__(self) -> str:
+        return "Operator(credentials='[MASCARADO]')"
+
+
 def _record_url(path: Path) -> str:
     relative = Path(os.path.relpath(path, REPORTS / "html")).as_posix()
     return html.escape(relative)
@@ -106,6 +116,12 @@ def pytest_runtest_makereport(item, call):
     evidence = item.funcargs.get("evidence")
     if evidence is None:
         return
+    if report.failed:
+        report.longrepr = redact_text(report.longreprtext, evidence.sensitive_values)
+        report.sections = [
+            (title, redact_text(content, evidence.sensitive_values))
+            for title, content in report.sections
+        ]
     from pytest_html import extras
 
     report.extras = getattr(report, "extras", [])
@@ -121,15 +137,18 @@ def pytest_sessionfinish(session, exitstatus):
     bugs = "Nenhum bug confirmado pelos testes." if failed == 0 else (
         f"{failed} teste(s) falharam; revisar o relatório antes de classificar como bug."
     )
-    endpoint_lines = "\n".join(f"- `{endpoint}`" for endpoint in API_ENDPOINTS)
+    covered = set().union(*(item.covered_endpoints for item in RUN_EVIDENCE))
+    uncovered = sorted(set(API_ENDPOINTS) - covered)
+    endpoint_lines = "\n".join(f"- `{endpoint}`" for endpoint in sorted(covered))
+    uncovered_lines = "\n".join(f"- `{endpoint}`" for endpoint in uncovered)
     summary = (
         "# Resumo dos testes E2E\n\n"
         f"- Total: {session.testscollected}\n"
         f"- Passou: {passed}\n- Falhou: {failed}\n- Ignorado: {skipped}\n\n"
         "## Endpoints cobertos\n\n"
-        f"{endpoint_lines}\n\n"
+        f"{endpoint_lines or 'Nenhum.'}\n\n"
         "## Endpoints não cobertos\n\n"
-        "Nenhum endpoint de aplicação mapeado.\n\n"
+        f"{uncovered_lines or 'Nenhum.'}\n\n"
         "## Bugs encontrados\n\n"
         f"{bugs}\n\n"
         "A interface não possui controle para alternar o status do recenseado; "
@@ -142,7 +161,62 @@ def pytest_sessionfinish(session, exitstatus):
 @pytest.fixture
 def evidence(request):
     REPORTS.mkdir(parents=True, exist_ok=True)
-    return Evidence(request.node.nodeid)
+    item = Evidence(request.node.nodeid)
+    RUN_EVIDENCE.append(item)
+    return item
+
+
+@pytest.fixture(scope="session")
+def e2e_state():
+    database_url = os.getenv("E2E_DATABASE_URL", "")
+    redis_url = os.getenv("E2E_REDIS_URL", "")
+    parsed_database = make_url(database_url) if database_url else None
+    parsed_redis = urlsplit(redis_url) if redis_url else None
+    if (
+        parsed_database is None
+        or parsed_database.drivername != "postgresql+psycopg"
+        or parsed_database.database != "api_test"
+        or (parsed_database.host, parsed_database.port) not in {
+            ("127.0.0.1", 56432),
+            ("localhost", 56432),
+        }
+    ):
+        raise pytest.UsageError(
+            "E2E_DATABASE_URL deve apontar somente para api_test em localhost:56432."
+        )
+    if (
+        parsed_redis is None
+        or parsed_redis.scheme != "redis"
+        or (parsed_redis.hostname, parsed_redis.port) not in {
+            ("127.0.0.1", 57379),
+            ("localhost", 57379),
+        }
+    ):
+        raise pytest.UsageError(
+            "E2E_REDIS_URL deve apontar somente para localhost:57379."
+        )
+    engine = create_engine(database_url, pool_pre_ping=True)
+    redis = Redis.from_url(redis_url, decode_responses=True)
+    yield engine, redis
+    redis.close()
+    engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def clean_e2e_state(e2e_state):
+    engine, redis = e2e_state
+
+    def clear():
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "TRUNCATE TABLE refresh_tokens, users, segurados "
+                "RESTART IDENTITY CASCADE"
+            )
+        redis.flushdb()
+
+    clear()
+    yield
+    clear()
 
 
 @pytest.fixture
@@ -161,7 +235,7 @@ def test_email():
     local, separator, domain = base.partition("@")
     if not separator or not local or not domain:
         raise pytest.UsageError("Defina E2E_TEST_EMAIL como um endereço fictício no .env.")
-    return f"{local}+{uuid4().hex[:10]}@{domain}"
+    return MaskedValue(f"{local}+{uuid4().hex[:10]}@{domain}")
 
 
 @pytest.fixture
@@ -171,7 +245,7 @@ def test_password():
         raise pytest.UsageError(
             "E2E_TEST_PASSWORD deve ter entre 12 e 128 caracteres e ser fictícia."
         )
-    return password
+    return MaskedValue(password)
 
 
 @pytest.fixture
@@ -195,19 +269,16 @@ def operator(api, test_email, test_password):
     )
     if login.status != 200 or not isinstance(tokens, dict):
         pytest.fail("Não foi possível autenticar o operador fictício.")
-    return {"email": test_email, "password": test_password, "tokens": tokens}
+    return Operator(test_email, test_password, tokens)
 
 
 def _mask_page(page) -> None:
     page.evaluate(
         """() => {
-          const style = document.createElement('style');
-          style.id = 'e2e-evidence-mask';
-          style.textContent = `
-            input { color: transparent !important; text-shadow: none !important; }
-            #insured-list td, #user-email { color: transparent !important; }
-          `;
-          document.head.append(style);
+          document.querySelectorAll('input').forEach(element => element.value = '');
+          document.querySelectorAll('#insured-list td, #user-email').forEach(
+            element => element.textContent = '[MASCARADO]'
+          );
         }"""
     )
 

@@ -91,7 +91,7 @@ def test_ui_filters_and_paginates_records(
     browser_page, api, operator, test_password, evidence
 ):
     page = browser_page
-    token = operator["tokens"]["access_token"]
+    token = operator.tokens["access_token"]
     records = [make_record() for _ in range(12)]
     evidence.step("Seed twelve fictitious records through the API.")
     for record in records:
@@ -100,7 +100,7 @@ def test_ui_filters_and_paginates_records(
 
     evidence.step("Log in and verify the first and final pages.")
     page.goto("/")
-    _login(page, operator["email"], test_password)
+    _login(page, operator.email, test_password)
     expect(page.locator("#page-summary")).to_contain_text("1–10 de 12")
     with page.expect_response(
         lambda response: "/api/v1/segurados?" in response.url
@@ -135,7 +135,7 @@ def test_ui_displays_auth_server_and_timeout_errors(
     evidence.step("Verify the visible login error for an invalid password.")
     page.goto("/")
     login_form = page.locator("#login-panel")
-    login_form.get_by_label("E-mail").fill(operator["email"])
+    login_form.get_by_label("E-mail").fill(operator.email)
     wrong_password = test_password[:-1] + ("X" if test_password[-1] != "X" else "Y")
     login_form.get_by_label("Senha").fill(wrong_password)
     with page.expect_response(
@@ -159,7 +159,7 @@ def test_ui_displays_auth_server_and_timeout_errors(
             route.abort("timedout")
 
     page.route("**/api/v1/segurados*", fail_list)
-    _login(page, operator["email"], test_password)
+    _login(page, operator.email, test_password)
     expect(page.locator("#notice")).to_contain_text("erro (500)")
     page.locator("#filter-form").get_by_label("Buscar por nome ou CPF").fill("Filtro teste")
     page.get_by_role("button", name="Filtrar").click()

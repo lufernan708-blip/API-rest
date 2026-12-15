@@ -24,6 +24,22 @@ SENSITIVE_KEYS = (
     "cidade",
     "cep",
 )
+API_ENDPOINTS = [
+    "GET /health",
+    "POST /api/v1/auth/register",
+    "POST /api/v1/auth/login",
+    "POST /api/v1/auth/refresh",
+    "POST /api/v1/segurados",
+    "GET /api/v1/segurados",
+    "GET /api/v1/segurados/{segurado_id}",
+    "GET /api/v1/recenseados",
+    "PATCH /api/v1/recenseados/{id}/status",
+]
+
+
+class MaskedValue(str):
+    def __repr__(self) -> str:
+        return "'[MASCARADO]'"
 
 
 def _is_sensitive(key: str) -> bool:
@@ -60,6 +76,16 @@ def _masked_url(url: str) -> str:
     return urlunsplit(parsed._replace(query=urlencode(query)))
 
 
+def _endpoint_key(method: str, url: str) -> str | None:
+    path = urlsplit(url).path
+    if re.fullmatch(r"/api/v1/segurados/\d+", path):
+        path = "/api/v1/segurados/{segurado_id}"
+    if re.fullmatch(r"/api/v1/recenseados/\d+/status", path):
+        path = "/api/v1/recenseados/{id}/status"
+    endpoint = f"{method.upper()} {path}"
+    return endpoint if endpoint in API_ENDPOINTS else None
+
+
 def _masked_headers(headers: list[dict] | dict) -> list[dict]:
     items = headers.items() if isinstance(headers, dict) else (
         (item.get("name", ""), item.get("value", "")) for item in headers
@@ -75,6 +101,10 @@ def _masked_text(value: str, sensitive_values: set[str]) -> str:
         value = value.replace(secret, "[MASCARADO]")
     value = re.sub(r"\b\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}\b", "[CPF]", value)
     return value
+
+
+def redact_text(value: str, sensitive_values: set[str]) -> str:
+    return _masked_text(value, sensitive_values)
 
 
 def _masked_har_body(data: dict, key: str, sensitive_values: set[str]) -> dict:
@@ -168,16 +198,16 @@ def make_record() -> dict:
         check_digit = (total * 10) % 11
         digits.append(0 if check_digit == 10 else check_digit)
     return {
-        "nome": f"Pessoa Teste {suffix}",
-        "cpf": "".join(map(str, digits)),
-        "telefone": f"+55 11 90000-{suffix[:4]}",
+        "nome": MaskedValue(f"Pessoa Teste {suffix}"),
+        "cpf": MaskedValue("".join(map(str, digits))),
+        "telefone": MaskedValue(f"+55 11 90000-{suffix[:4]}"),
         "idade": 34,
         "endereco": {
-            "logradouro": f"Rua Ficticia {suffix}",
-            "bairro": "Bairro de Teste",
-            "cidade": "Cidade Ficticia",
-            "uf": "PE",
-            "cep": "50000-000",
+            "logradouro": MaskedValue(f"Rua Ficticia {suffix}"),
+            "bairro": MaskedValue("Bairro de Teste"),
+            "cidade": MaskedValue("Cidade Ficticia"),
+            "uf": MaskedValue("PE"),
+            "cep": MaskedValue("50000-000"),
         },
     }
 
@@ -187,11 +217,15 @@ class Evidence:
     nodeid: str
     stamp: str = field(default_factory=lambda: datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ"))
     requests: list[dict] = field(default_factory=list)
+    covered_endpoints: set[str] = field(default_factory=set)
     steps: list[str] = field(default_factory=list)
     sensitive_values: set[str] = field(default_factory=set)
     screenshot_paths: list[Path] = field(default_factory=list)
     video_path: Path | None = None
     trace_path: Path | None = None
+
+    def __repr__(self) -> str:
+        return f"Evidence(test={self.nodeid!r}, sensitive_data='[MASCARADO]')"
 
     @property
     def stem(self) -> str:
@@ -211,6 +245,9 @@ class Evidence:
         request_headers: dict | None = None,
         response_headers: dict | None = None,
     ) -> None:
+        endpoint = _endpoint_key(method, url)
+        if endpoint:
+            self.covered_endpoints.add(endpoint)
         _collect_sensitive(request_body, "", self.sensitive_values)
         _collect_sensitive(response_body, "", self.sensitive_values)
         self.requests.append(

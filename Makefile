@@ -23,6 +23,8 @@ define run_e2e
 	set -a; . ./.env; set +a; \
 	export E2E_BASE_URL="$${E2E_BASE_URL:-http://127.0.0.1:53000}"; \
 	export API_BASE_URL="$${API_BASE_URL:-http://127.0.0.1:58000}"; \
+	: "$${E2E_DATABASE_URL:?Defina E2E_DATABASE_URL para o banco isolado no .env}"; \
+	: "$${E2E_REDIS_URL:?Defina E2E_REDIS_URL para o Redis isolado no .env}"; \
 	: "$${E2E_TEST_EMAIL:?Defina E2E_TEST_EMAIL no .env}"; \
 	: "$${E2E_TEST_PASSWORD:?Defina E2E_TEST_PASSWORD no .env}"; \
 	trap '$(E2E_COMPOSE) down' EXIT; \

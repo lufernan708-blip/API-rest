@@ -4,28 +4,39 @@ from pathlib import Path
 from tests_e2e.evidence import REPORTS
 
 
+def _mask_visible_data(driver) -> None:
+    driver.execute_script(
+        """window.__e2eOriginals = [];
+        document.querySelectorAll('input').forEach(element => {
+          window.__e2eOriginals.push([element, 'value', element.value]);
+          element.value = '[MASCARADO]';
+        });
+        document.querySelectorAll('#insured-list td, #user-email').forEach(element => {
+          window.__e2eOriginals.push([element, 'textContent', element.textContent]);
+          element.textContent = '[MASCARADO]';
+        }"""
+    )
+
+
+def _restore_visible_data(driver) -> None:
+    driver.execute_script(
+        """for (const [element, property, value] of window.__e2eOriginals || []) {
+          if (element.isConnected) element[property] = value;
+        }
+        delete window.__e2eOriginals;"""
+    )
+
+
 def take_masked_screenshot(driver, evidence, label: str) -> Path:
     directory = REPORTS / "screenshots"
     directory.mkdir(parents=True, exist_ok=True)
     safe_label = "".join(char if char.isalnum() or char in "-_" else "_" for char in label)
     path = directory / f"{evidence.stem}_{safe_label}.png"
-    driver.execute_script(
-        """() => {
-          const style = document.createElement('style');
-          style.id = 'e2e-evidence-mask';
-          style.textContent = `
-            input { color: transparent !important; text-shadow: none !important; }
-            #insured-list td, #user-email { color: transparent !important; }
-          `;
-          document.head.append(style);
-        }"""
-    )
+    _mask_visible_data(driver)
     try:
         driver.save_screenshot(str(path))
     finally:
-        driver.execute_script(
-            "document.querySelector('#e2e-evidence-mask')?.remove()"
-        )
+        _restore_visible_data(driver)
     evidence.screenshot_paths.append(path)
     return path
 
@@ -76,21 +87,9 @@ def save_final_screenshot(driver, evidence) -> None:
     directory = REPORTS / "screenshots"
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{evidence.stem}.png"
-    driver.execute_script(
-        """() => {
-          const style = document.createElement('style');
-          style.id = 'e2e-evidence-mask';
-          style.textContent = `
-            input { color: transparent !important; text-shadow: none !important; }
-            #insured-list td, #user-email { color: transparent !important; }
-          `;
-          document.head.append(style);
-        }"""
-    )
+    _mask_visible_data(driver)
     try:
         driver.save_screenshot(str(path))
     finally:
-        driver.execute_script(
-            "document.querySelector('#e2e-evidence-mask')?.remove()"
-        )
+        _restore_visible_data(driver)
 

@@ -5,6 +5,8 @@ services:
       POSTGRES_DB: api_test
       POSTGRES_USER: bootstrap
       POSTGRES_PASSWORD: local-test-bootstrap
+    ports:
+      - "127.0.0.1:56432:5432"
     tmpfs:
       - /var/lib/postgresql/data
     volumes:
@@ -18,6 +20,8 @@ services:
   redis_e2e:
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:57379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
